@@ -64,7 +64,15 @@ body {
 
 .primary-btn, .secondary-btn, .remove-btn { border-radius:999px; padding:10px 14px; font-weight:700; cursor:pointer; border:1px solid transparent }
 .primary-btn { background:#000; color:#fff }
+.primary-btn:disabled {
+  background:#cbd5e1;
+  color:#475569;
+  cursor:not-allowed;
+  opacity:0.8;
+  pointer-events: none;
+}
 .secondary-btn { background:#fff; color:#000; border:1px solid #e6eef8 }
+.secondary-btn:disabled { cursor:not-allowed; opacity:0.65; }
 .remove-btn { background:#fff; color:#b91c1c; border:1px solid #fee2e2 }
 
 .error-text { margin:0; color:#b91c1c; font-weight:600 }

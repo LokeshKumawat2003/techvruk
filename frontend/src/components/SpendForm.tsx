@@ -28,6 +28,8 @@ type AuditResultState = {
 }
 
 const STORAGE_KEY = 'tv_spend_v1'
+const MAX_TOOLS = 2
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const TOOL_OPTIONS = [
   'Cursor',
   'GitHub Copilot',
@@ -38,7 +40,7 @@ const TOOL_OPTIONS = [
   'Gemini',
   'Windsurf',
 ]
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '')
+const API_BASE = (import.meta.env.VITE_API_URL || 'https://techvruk-2.onrender.com/api').replace(/\/$/, '')
 
 function uid() {
   return Math.random().toString(36).slice(2, 9)
@@ -58,7 +60,14 @@ export default function SpendForm() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) setState(JSON.parse(raw))
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<FormState>
+        setState({
+          teamSize: parsed.teamSize && parsed.teamSize > 0 ? parsed.teamSize : 1,
+          primaryUseCase: parsed.primaryUseCase || 'mixed',
+          tools: Array.isArray(parsed.tools) ? parsed.tools.slice(0, MAX_TOOLS) : [],
+        })
+      }
     } catch (e) {
       // ignore
     }
@@ -73,8 +82,11 @@ export default function SpendForm() {
   }, [state])
 
   function addTool() {
-    const t: ToolEntry = { id: uid(), vendor: TOOL_OPTIONS[0], plan: '', monthlySpend: 0, seats: 1 }
-    setState((s) => ({ ...s, tools: [...s.tools, t] }))
+    setState((s) => {
+      if (s.tools.length >= MAX_TOOLS) return s
+      const t: ToolEntry = { id: uid(), vendor: TOOL_OPTIONS[0], plan: '', monthlySpend: 0, seats: 1 }
+      return { ...s, tools: [...s.tools, t] }
+    })
   }
 
   function updateTool(id: string, patch: Partial<ToolEntry>) {
@@ -88,10 +100,55 @@ export default function SpendForm() {
     setState((s) => ({ ...s, tools: s.tools.filter((t) => t.id !== id) }))
   }
 
+  function validateForm() {
+    if (!state.teamSize || state.teamSize < 1) {
+      return 'Team size must be at least 1.'
+    }
+
+    if (contact.email && !EMAIL_REGEX.test(contact.email)) {
+      return 'Please enter a valid email address.'
+    }
+
+    if (state.tools.length === 0) {
+      return 'Please select at least one tool before running the audit.'
+    }
+
+    if (state.tools.length > MAX_TOOLS) {
+      return `You can add up to ${MAX_TOOLS} tools.`
+    }
+
+    for (const tool of state.tools) {
+      if (!tool.plan.trim()) {
+        return 'Please add a plan name for each tool.'
+      }
+
+      if (tool.monthlySpend < 0) {
+        return 'Monthly spend cannot be negative.'
+      }
+
+      if (tool.seats < 1) {
+        return 'Seats must be at least 1.'
+      }
+    }
+
+    return ''
+  }
+
+  const canSubmitAudit = !isSubmitting && state.tools.length > 0 && state.tools.length <= MAX_TOOLS && state.tools.every((tool) => {
+    return tool.plan.trim() !== '' && tool.monthlySpend >= 0 && tool.seats >= 1
+  })
+
   async function submitAudit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
     setResult(null)
+
+    const validationError = validateForm()
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
@@ -210,8 +267,11 @@ export default function SpendForm() {
       <div className="card-section">
         <div className="section-heading">
           <h3>Tools</h3>
-          <button type="button" className="secondary-btn" onClick={addTool}>Add tool</button>
+          <button type="button" className="secondary-btn" onClick={addTool} disabled={state.tools.length >= MAX_TOOLS}>
+            {state.tools.length >= MAX_TOOLS ? 'Max 2 tools' : 'Add tool'}
+          </button>
         </div>
+        <p className="muted">Select {MAX_TOOLS} tools or fewer to enable the audit. You can add up to {MAX_TOOLS} tools.</p>
         {state.tools.length === 0 && <p className="empty-state">No tools yet — add one to start the audit.</p>}
         {state.tools.map((t) => (
           <div key={t.id} className="tool-card">
@@ -243,7 +303,7 @@ export default function SpendForm() {
           </div>
         ))}
         <div className="actions-row">
-          <button type="submit" className="primary-btn" disabled={isSubmitting}>
+          <button type="submit" className="primary-btn" disabled={!canSubmitAudit}>
             {isSubmitting ? 'Submitting…' : 'Run audit'}
           </button>
         </div>
